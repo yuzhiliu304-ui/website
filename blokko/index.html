@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="zh-CN" style="--inspector-ui-opacity: 1; --global-banners-height: 0px; --system-broadcast-height: 72px; --broadcast-offset: 72px;">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="Created with Blokko">
+
+
+<title>about this account - Blokko</title>
+<link rel="stylesheet" href="./viewer.css">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  /* 导出页沿用编辑器「单屏」布局：整页不产生文档级滚动条，
+     滚动只发生在舞台内部，全站始终只有一条滚动条。 */
+  html,
+  body {
+    height: 100% !important;
+    overflow: hidden !important;
+  }
+  body {
+    font-family: var(--active-card-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    display: flex;
+    flex-direction: column;
+  }
+  /* 建站模式的站点导航是 body 的一级子元素：让它按 flex 项固定在顶部，
+     高度由布局分配，不再叠加在画布之上 —— 否则画布底部会被 body 的
+     overflow:hidden 裁掉，表现为「开了建站模式就滚不到底」。 */
+  .blokko-site-nav { flex: 0 0 auto; }
+  #app {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  /* 画布根节点写死了 100vh，比扣掉导航高度后的 #app 高一截，底部内容会被裁掉；
+     改成撑满 #app，并把滚动权交给舞台自己。 */
+  #app .voc-root {
+    height: 100% !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+  }
+  /* 舞台是导出页唯一的滚动容器：铺满可用高度（网点点阵背景随之铺满视口），
+     内容超出时由它滚动，站点页脚就在它的内容流末尾，滚到底即见。 */
+  .preview-canvas-area {
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    min-height: 0 !important;
+  }
+  .viewer-loading {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #666;
+  }
+
+  /* 站点导航栏：吸顶，毛玻璃微半透，层级高于画布 */
+  .blokko-site-nav {
+    position: sticky;
+    top: 0;
+    z-index: 9000;
+    background: var(--color-card-bg, #ffffff);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+    flex-shrink: 0;
+    transition: background 0.2s ease, border-color 0.2s ease;
+  }
+  .blokko-site-nav-inner {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 16px;
+    min-height: 50px;
+    max-width: 1200px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  /* 自定义背景色时：去掉默认毛玻璃底色/模糊，并统一深色模式下的底色，确保整条 banner 都是自定义色 */
+  .blokko-site-nav.has-custom-bg,
+  html:not(.light-mode) .blokko-site-nav.has-custom-bg,
+  html.dark-mode .blokko-site-nav.has-custom-bg {
+    background: var(--nav-custom-bg, var(--color-card-bg, #ffffff));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .blokko-nav-desktop {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  /* 站点标识：logo + 标题（与编辑器 SiteNavBanner 一致） */
+  .blokko-site-nav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 6px;
+  }
+  .blokko-site-nav-logo {
+    display: block;
+    object-fit: contain;
+    border-radius: 4px;
+  }
+  .blokko-site-nav-title {
+    font-size: 15px;
+    font-weight: 700;
+    white-space: nowrap;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .blokko-site-nav-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.4;
+    color: var(--text-primary, #111111);
+    text-decoration: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: background 0.18s ease, color 0.18s ease, transform 0.15s ease;
+    cursor: pointer;
+    user-select: none;
+  }
+  .blokko-site-nav-link:hover {
+    background: var(--color-hover, rgba(0, 0, 0, 0.05));
+    color: var(--color-primary, #007AFF);
+  }
+  .blokko-site-nav-link[data-blokko-nav-current="true"],
+  .blokko-site-nav-link.is-active,
+  .blokko-site-nav-link.is-parent-active {
+    color: var(--color-primary, #007AFF);
+    font-weight: 600;
+    background: var(--color-active, rgba(0, 122, 255, 0.08));
+  }
+
+  /* 桌面端二级悬浮下拉菜单 */
+  .blokko-site-nav-dropdown {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+  }
+  .blokko-nav-chevron {
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    opacity: 0.7;
+    margin-left: 2px;
+  }
+  .blokko-site-nav-dropdown:hover .blokko-nav-chevron,
+  .blokko-site-nav-dropdown.is-open .blokko-nav-chevron {
+    transform: rotate(180deg);
+    opacity: 1;
+  }
+  .blokko-site-nav-dropdown-menu {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%) translateY(8px);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.2s;
+    transition-delay: 60ms; /* safe hover 防抖闭合 */
+    z-index: 9999;
+  }
+  /* Safe-Hover 隐形透明安全桥垫：填补 trigger 与 menu 间隙，彻底杜绝划入时意外断连 */
+  .blokko-site-nav-dropdown-menu::before {
+    content: '';
+    position: absolute;
+    top: -12px;
+    left: 0;
+    right: 0;
+    height: 12px;
+  }
+  .blokko-site-nav-dropdown:hover .blokko-site-nav-dropdown-menu,
+  .blokko-site-nav-dropdown:focus-within .blokko-site-nav-dropdown-menu {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateX(-50%) translateY(0);
+    transition-delay: 0s;
+  }
+  .blokko-dropdown-menu-inner {
+    min-width: 150px;
+    max-width: 260px;
+    /* 下拉浮层配色跟随 banner 外观（由 --nav-menu-* 内联变量派生，与编辑器预览一致） */
+    background: var(--nav-menu-bg, var(--color-card-bg, rgba(255, 255, 255, 0.95)));
+    color: var(--nav-menu-fg, var(--text-primary, #222222));
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--nav-menu-border, var(--border-color, rgba(0, 0, 0, 0.08)));
+    border-radius: 14px;
+    box-shadow: 0 10px 30px -5px rgba(0, 0, 0, 0.12), 0 4px 10px -2px rgba(0, 0, 0, 0.05);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .blokko-dropdown-item {
+    display: flex;
+    align-items: center;
+    padding: 8px 12px;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    color: inherit;
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .blokko-dropdown-item:hover {
+    background: var(--nav-menu-hover, var(--color-hover, rgba(0, 0, 0, 0.05)));
+    color: var(--color-primary, #007AFF);
+    transform: translateX(2px);
+  }
+  .blokko-dropdown-item[data-blokko-nav-current="true"],
+  .blokko-dropdown-item.is-active {
+    color: var(--color-primary, #007AFF);
+    font-weight: 600;
+    background: var(--color-active, rgba(0, 122, 255, 0.08));
+  }
+
+  /* 移动端汉堡包按钮与侧边抽屉 */
+  .blokko-nav-burger {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    margin-left: auto;
+    border-radius: 8px;
+    transition: background 0.15s ease;
+  }
+  .blokko-nav-burger:hover {
+    background: var(--color-hover, rgba(0, 0, 0, 0.05));
+  }
+  .blokko-burger-bar {
+    width: 20px;
+    height: 2px;
+    background-color: var(--text-primary, #222222);
+    border-radius: 2px;
+    transition: transform 0.25s ease, opacity 0.2s ease;
+  }
+  .blokko-site-nav.is-mobile-open .blokko-burger-bar:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+  }
+  .blokko-site-nav.is-mobile-open .blokko-burger-bar:nth-child(2) {
+    opacity: 0;
+  }
+  .blokko-site-nav.is-mobile-open .blokko-burger-bar:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+  }
+
+  .blokko-mobile-drawer {
+    display: none;
+  }
+  /* 抽屉打开时整体抬升层级：nav 是 sticky + z-index + backdrop-filter，自身创建 stacking context，
+     抽屉(9999)与遮罩(9998)会被困在 nav 的 9000 层内——页面里任何 z>9000 的元素（如图片放大层）都会压住抽屉。
+     打开期间把 nav 提到最高层，并临时去掉 backdrop-filter，规避部分浏览器将其作为 fixed 后代 containing block 的差异 */
+  .blokko-site-nav.is-mobile-open {
+    z-index: 99999;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .blokko-mobile-drawer-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 9998;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+  }
+  .blokko-mobile-drawer-content {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 280px;
+    max-width: 82vw;
+    background: var(--color-card-bg, #ffffff);
+    z-index: 9999;
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.15);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(100%);
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .blokko-site-nav.is-mobile-open .blokko-mobile-drawer-backdrop {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .blokko-site-nav.is-mobile-open .blokko-mobile-drawer-content {
+    transform: translateX(0);
+  }
+  .blokko-mobile-drawer-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border-color, rgba(0, 0, 0, 0.08));
+  }
+  .blokko-mobile-drawer-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text-primary, #111111);
+  }
+  .blokko-mobile-close-btn {
+    border: none;
+    background: transparent;
+    padding: 4px;
+    cursor: pointer;
+    color: var(--text-secondary, #666666);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .blokko-mobile-close-btn:hover {
+    background: var(--color-hover, rgba(0, 0, 0, 0.05));
+    color: var(--text-primary, #111111);
+  }
+  .blokko-mobile-nav-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .blokko-mobile-nav-item {
+    display: block;
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    color: var(--text-primary, #111111);
+    text-decoration: none;
+    font-weight: 500;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .blokko-mobile-nav-item:hover,
+  .blokko-mobile-nav-item:active {
+    background: var(--color-hover, rgba(0, 0, 0, 0.05));
+  }
+  .blokko-mobile-nav-item[data-blokko-nav-current="true"],
+  .blokko-mobile-nav-item.is-active {
+    color: var(--color-primary, #007AFF);
+    font-weight: 600;
+    background: var(--color-active, rgba(0, 122, 255, 0.08));
+  }
+
+  /* 移动端手风琴折叠菜单 */
+  .blokko-mobile-accordion {
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .blokko-mobile-accordion-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .blokko-accordion-main-link {
+    flex: 1;
+  }
+  .blokko-accordion-toggle {
+    background: transparent;
+    border: none;
+    padding: 10px 14px;
+    cursor: pointer;
+    color: var(--text-secondary, #888888);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.15s ease;
+  }
+  .blokko-accordion-toggle:hover {
+    color: var(--text-primary, #111111);
+  }
+  .blokko-accordion-arrow {
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .blokko-mobile-accordion.is-expanded .blokko-accordion-arrow {
+    transform: rotate(180deg);
+  }
+  .blokko-mobile-accordion-body {
+    display: none;
+    padding-left: 14px;
+    margin-top: 2px;
+    border-left: 2px solid var(--border-color, rgba(0, 0, 0, 0.08));
+    margin-left: 14px;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .blokko-mobile-accordion.is-expanded .blokko-mobile-accordion-body {
+    display: flex;
+  }
+  .blokko-mobile-sub-item {
+    display: block;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.9rem;
+    color: var(--text-secondary, #555555);
+    text-decoration: none;
+    transition: background 0.15s ease, color 0.15s ease;
+  }
+  .blokko-mobile-sub-item:hover {
+    background: var(--color-hover, rgba(0, 0, 0, 0.05));
+    color: var(--color-primary, #007AFF);
+  }
+  .blokko-mobile-sub-item[data-blokko-nav-current="true"],
+  .blokko-mobile-sub-item.is-active {
+    color: var(--color-primary, #007AFF);
+    font-weight: 600;
+    background: var(--color-active, rgba(0, 122, 255, 0.08));
+  }
+
+  @media (max-width: 768px) {
+    .blokko-site-nav-inner { justify-content: space-between; min-height: 46px; padding: 0 14px; }
+    .blokko-nav-desktop { display: none; }
+    .blokko-nav-burger { display: flex; }
+    .blokko-mobile-drawer { display: block; }
+  }
+
+  /* 站点页脚样式：不加底色/描边，只作为画布舞台内容流末尾的一行朴素文字，
+     随舞台滚动到底部时出现（align-self 让它铺满舞台宽度） */
+  .blokko-site-footer {
+    flex-shrink: 0;
+    align-self: stretch;
+    padding: 18px 16px 22px;
+    text-align: center;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #666666);
+    line-height: 1.6;
+    transition: color 0.2s ease;
+  }
+  .blokko-site-footer a {
+    color: inherit;
+    text-decoration: none;
+    transition: color 0.15s ease;
+  }
+  .blokko-site-footer a:hover {
+    color: var(--color-primary, #007AFF);
+    text-decoration: underline;
+  }
+  .blokko-footer-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    max-width: 960px;
+    margin: 0 auto;
+  }
+  .blokko-footer-links {
+    margin-top: 4px;
+    font-size: 0.82rem;
+  }
+  /* 页脚底部一行：统计条 + 品牌水印（桌面并排，窄屏折行） */
+  .blokko-footer-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 4px 16px;
+    margin-top: 8px;
+  }
+  .blokko-footer-credit {
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  /* 深色模式自适应：当未显式锁定 light 类且系统偏好深色时，自动启用深色样式 */
+  @media (prefers-color-scheme: dark) {
+    html:not(.light-mode) {
+      --bg-preview-pane: #0f1115;
+      --bg-color: #0f1115;
+      --color-card-bg: #1c1e24;
+      --border-color: rgba(255, 255, 255, 0.1);
+      --text-primary: #f0f2f5;
+      --text-secondary: #9aa0a6;
+      --color-hover: rgba(255, 255, 255, 0.08);
+      --color-active: rgba(0, 122, 255, 0.18);
+    }
+    html:not(.light-mode) body {
+      background: var(--bg-preview-pane, #0f1115);
+      color: var(--text-primary, #f0f2f5);
+    }
+    html:not(.light-mode) .blokko-site-nav {
+      background: #17191e;
+      border-bottom-color: rgba(255, 255, 255, 0.1);
+    }
+    html:not(.light-mode) .blokko-site-nav-link {
+      color: #e2e8f0;
+    }
+    html:not(.light-mode) .blokko-site-nav-link:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    html:not(.light-mode) .not-found-card {
+      background: #1c1e24;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    html:not(.light-mode) .not-found-title {
+      color: #f0f2f5;
+    }
+    html:not(.light-mode) .not-found-desc {
+      color: #94a3b8;
+    }
+  }
+
+  /* 显式带有 .dark-mode 时的样式补全 */
+  html.dark-mode {
+    --bg-preview-pane: #0f1115;
+    --bg-color: #0f1115;
+    --color-card-bg: #1c1e24;
+    --border-color: rgba(255, 255, 255, 0.1);
+    --text-primary: #f0f2f5;
+    --text-secondary: #9aa0a6;
+    --color-hover: rgba(255, 255, 255, 0.08);
+    --color-active: rgba(0, 122, 255, 0.18);
+  }
+  html.dark-mode body {
+    background: var(--bg-preview-pane, #0f1115);
+    color: var(--text-primary, #f0f2f5);
+  }
+  html.dark-mode .blokko-site-nav {
+    background: #17191e;
+    border-bottom-color: rgba(255, 255, 255, 0.1);
+  }
+  html.dark-mode .blokko-site-nav-link {
+    color: #e2e8f0;
+  }
+  html.dark-mode .blokko-site-nav-link:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  html.dark-mode .not-found-card {
+    background: #1c1e24;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  html.dark-mode .not-found-title {
+    color: #f0f2f5;
+  }
+  html.dark-mode .not-found-desc {
+    color: #94a3b8;
+  }
+
+  @media (max-width: 768px) {
+    .blokko-site-nav-inner { justify-content: flex-start; min-height: 42px; padding: 0 10px; }
+    .blokko-site-nav-link { padding: 5px 11px; font-size: 0.85rem; }
+    .blokko-site-footer { padding: 14px 12px 18px; font-size: 0.8rem; }
+    .blokko-footer-meta { flex-direction: column; gap: 6px; }
+  }
+
+  .blokko-busuanzi {
+    display: none;
+    line-height: 1.6;
+  }
+  .blokko-busuanzi-icon { margin-right: 4px; }
+  .blokko-busuanzi-item,
+  .blokko-busuanzi-item > span { white-space: nowrap; }
+  .blokko-busuanzi-sep { margin: 0 4px; opacity: 0.6; }
+
+</style>
+<!-- 富文本净化依赖：缺失会把富文本降级成纯文本，必须在渲染前同步就绪 -->
+<script src="./lib/dompurify/purify.min.js"></script>
+<script src="./lib/iconify/iconify.min.js"></script>
+<script src="./icon-data.js"></script>
+</head>
+<body>
+
+<div id="app">
+  <div class="viewer-loading">正在加载…</div>
+</div>
+
+<footer class="blokko-site-footer" role="contentinfo">
+  <div class="blokko-site-footer-inner">
+    
+    
+    <div class="blokko-footer-meta"><div class="blokko-busuanzi" id="blokko-busuanzi" style="text-align: center; font-size: 12px;"><span class="blokko-busuanzi-icon">👁</span><span id="busuanzi_container_site_pv" class="blokko-busuanzi-item">本站总访问量<span id="busuanzi_value_site_pv"></span>次</span><span class="blokko-busuanzi-sep">｜</span><span id="busuanzi_container_site_uv" class="blokko-busuanzi-item">本站访客数<span id="busuanzi_value_site_uv"></span>人</span><span class="blokko-busuanzi-sep">｜</span><span id="busuanzi_container_page_pv" class="blokko-busuanzi-item">本页阅读量<span id="busuanzi_value_page_pv"></span>次</span></div><div class="blokko-footer-credit"><a href="https://blokko.top" target="_blank" rel="noopener noreferrer">Generated by <strong>Blokko</strong></a></div></div>
+  </div>
+</footer>
+<script>
+  /* 把站点页脚搬进画布舞台（.preview-canvas-area）的内容流末尾：
+     这样它才是「单页底部」的一行，落在带网格点阵的舞台内，且跟随舞台那一条滚动条。
+     页脚先以静态 HTML 输出（保证不蒜子容器在解析期就存在），这里只做搬移。 */
+  (function () {
+    var footer = document.querySelector('body > .blokko-site-footer');
+    if (!footer) return;
+    var moved = false;
+    var move = function () {
+      if (moved) return true;
+      var area = document.querySelector('.preview-canvas-area');
+      if (!area) return false;
+      area.appendChild(footer);
+      moved = true;
+      return true;
+    };
+    if (move()) return;
+    var ob = new MutationObserver(function () {
+      if (move()) ob.disconnect();
+    });
+    ob.observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(function () { ob.disconnect(); }, 15000);
+  })();
+</script>
+
+<script>
+  window.__BLOKKO_DATA__ = {"items":[{"id":"profile_iusp4hneh","type":"profile","isVisible":true,"layout":{"width":67,"height":"auto"},"styleVariant":"card","nickname":"x橘芷z","nicknameColor":null,"subtitle":"","subtitleColor":null,"bio":"\u003cp>orzhi&nbsp;\u003c/p>","bioColor":null,"avatar":"assets/media/1ygfcw.jpg","avatarShape":"50%","avatarSize":100,"avatarBorderColor":"#007aff","statusBadge":"none","statusBadgeEmoji":"🟢","tags":[{"id":"tag-1","text":"최재웅","icon":null,"jump":{"type":"anchor","payload":"story_7y8zkrqu6"}},{"id":"tag-2","text":"To Be Hero X","icon":null,"jump":{"type":"anchor","payload":"story_7y8zkrqu6"}}],"tagBgColor":null,"tagTextColor":null,"tagShadow":true,"tagStyle":"solid","tagRadius":20,"tagFontSize":0.8,"tagOpacity":1,"extraFieldColor":null,"extraFieldFontSize":0.85,"avatarBorderSize":0,"avatarOffsetX":0,"avatarOffsetY":0,"showIdText":true,"holoOpacity":0.6,"bannerShadow":true,"bannerHeight":120,"socialBottomShape":"straight","bannerBgGradStart":"#4facfe","bannerBgGradEnd":"#00f2fe","bannerBgGradAngle":135,"bgColor":"#89dfff","textColor":null,"radius":null,"opacity":null,"accentColor":null,"titleColor":null,"hasAlpha":false,"interactions":{"allowCopy":false}},{"id":"card_gyewvjqqu","type":"card","isVisible":true,"title":"postype","content":"\u003cp>\u003ca target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://www.postype.com/zh-hans/profile/@qs1ego?utm_source=link&amp;utm_medium=social&amp;utm_content=if_sh_al&amp;utm_campaign=profile\">https://www.postype.com/zh-hans/profile/@qs1ego?utm_source=link&amp;utm_medium=social&amp;utm_content=if_sh_al&amp;utm_campaign=profile\u003c/a>\u003c/p>","cardStyle":"default","sticker":"none","imageFillMode":"cover","layout":{"width":33,"height":"120"},"writingMode":"horizontal-tb","textAlign":""},{"id":"c_9cjnjy0t0","type":"card","isVisible":true,"title":"这是卡片模块","content":"\u003cp>｜About Me｜\u003c/p>\u003cp>Hi, welcome to my page!\u003c/p>\u003cp>I'm a Chinese artist, x橘芷z / orzhi / 오지.\u003c/p>\u003cp>This is mainly an account for fanart, with occasional personal ramblings and other random stuff.\u003c/p>\u003cp>\u003c/p>\u003cp>✦ About My Art\u003c/p>\u003cp>I mainly draw fanart of Korean musical theatre actor 최재웅 (79) and the Chinese animation series To Be Hero X (凸变英雄X), including ship art, character illustrations, and interactions between characters.\u003c/p>\u003cp>\u003c/p>\u003cp>My art may occasionally include headcanons, made-up scenarios, OOC, AUs, fictionalized content, and R18 content. Not everything I draw necessarily follows canon or real-life circumstances, so please view my work according to your own preferences.\u003c/p>\u003cp>\u003c/p>\u003cp>✦ Ship / Pairing Preferences\u003c/p>\u003cp>I enjoy female-penetration pairings (female top/male bottom), BL, and GL.\u003c/p>\u003cp>I don't enjoy male-penetration pairings (male top/female bottom).\u003c/p>\u003cp>\u003c/p>\u003cp>In BL, I tend to prefer smaller, petite, or more feminine-looking men as tops.\u003c/p>\u003cp>I also have a soft spot for older/mature male characters and larger-built men as bottoms.\u003c/p>\u003cp>\u003c/p>\u003cp>✦ About This Account\u003c/p>\u003cp>This is a personal hobby account. Everything I post and every opinion I express are based on my own preferences.\u003c/p>\u003cp>I'm multifandom and enjoy a variety of pairings.\u003c/p>\u003cp>\u003c/p>\u003cp>I use translation tools and am not particularly good at socializing, but friendly interactions are always welcome!\u003c/p>\u003cp>\u003c/p>\u003cp>✦ Interactions\u003c/p>\u003cp>Feel free to follow or unfollow whenever you like.\u003c/p>\u003cp>If there's anything you're not interested in, feel free to mute relevant keywords or accounts. Let's all enjoy our own interests in peace.\u003c/p>\u003cp>\u003c/p>\u003cp>I don't welcome malicious comments, provocations, or pointless arguments.\u003c/p>\u003cp>\u003c/p>\u003cp>✦ About My Artwork\u003c/p>\u003cp>Please do not repost, reupload, redistribute, use commercially, or use my artwork for AI training without my permission.\u003c/p>\u003cp>If you'd like to use my artwork in any way, please contact me and obtain permission beforehand.\u003c/p>\u003cp>\u003c/p>\u003cp>Thank you for enjoying my art! I hope you'll find something you like here, too!\u003c/p>","cardStyle":"default","sticker":"none","imageFillMode":"cover","layout":{"width":100,"height":"auto"},"writingMode":"horizontal-tb","textAlign":""},{"id":"separator_2tqi6zca5","type":"separator","isVisible":true,"title":"分隔线","mode":"line","style":"dashed","color":"#dddddd","thickness":1,"margin":20,"text":"","icon":null,"textColor":"#555555","patternText":"文字","fontSize":12,"gap":24,"amplitude":4,"waveCount":5,"icons":[],"iconSize":16,"layout":{"width":100,"height":"auto"}},{"id":"story_7y8zkrqu6","type":"story","isVisible":true,"title":"My Fandoms","subtitle":"This account is mainly dedicated to these two fandoms","cardStyle":"default","sticker":"none","layout":{"width":100,"height":"auto"},"writingMode":"horizontal-tb","textAlign":"","display":"shelf","columns":3,"interactions":{"enableReader":true},"scrollEnabled":true,"books":[{"id":"book_demo","title":"최재웅79","cover":"assets/media/9ed9pn.jpg","intro":"","chapters":[{"id":"chap_demo_1","title":"about top/bottom preferences","content":"\u003cp>Ship I may draw\u003c/p>\u003cp>\u003cimg src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" data-bg-idb=\"img_oi588yk4z\">\u003c/p>"},{"id":"chap_demo_2","title":"art archive","content":"\u003cp>This is my Postype channel.\u003c/p>\u003cp>여기는 제 포스타입 채널이에요.\u003c/p>\u003cp>\u003ca target=\"_blank\" rel=\"noopener noreferrer nofollow\" href=\"https://www.postype.com/zh-hans/@cjwgwxlsmy?utm_source=link&amp;utm_medium=social&amp;utm_content=if_sh_wl&amp;utm_campaign=channel\">https://www.postype.com/zh-hans/@cjwgwxlsmy?utm_source=link&amp;utm_medium=social&amp;utm_content=if_sh_wl&amp;utm_campaign=channel\u003c/a>\u003c/p>\u003cp>This archive is currently empty.I'll gradually organize and upload my artwork here.\u003c/p>\u003cp>현재는 비어 있지만, 앞으로 그림들을 정리해서 하나씩 올릴 예정이에요\u003c/p>"},{"id":"chap_mx1ketovttpo","title":"/","content":"\u003cp>The cover is the first drawing I ever made of cjw\u003c/p>"}]},{"id":"book_demo2","title":"To be hero X","cover":"assets/media/rsv6h9.jpg","intro":"","chapters":[{"id":"chap_mx1jgpugp5r8","title":"/","content":"\u003cp>\u003cspan style=\"color: rgb(62, 140, 231);\">No recent news about tbhx ,so I probably won't be drawing it for a while.\u003c/span>\u003c/p>\u003cp>\u003c/p>\u003cp>My favorite characters are X，Queen,and Enlighter.\u003c/p>"},{"id":"chap_demo2_1","title":"about top/bottom preferences","content":"\u003cp>My favorite ships are Queenx and Nicex\u003c/p>\u003cp>\u003cimg src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" data-bg-idb=\"img_lppw4i86h\">\u003c/p>"}]}],"hasAlpha":false},{"id":"separator_mff6lly9l","type":"separator","isVisible":true,"title":"分隔线","mode":"line","style":"solid","color":"#dddddd","thickness":1,"margin":20,"text":"","icon":null,"textColor":"#555555","patternText":"文字","fontSize":12,"gap":24,"amplitude":4,"waveCount":5,"icons":[],"iconSize":16,"layout":{"width":100,"height":"auto"}},{"id":"card_i8ehopts0","type":"card","isVisible":true,"title":"Het Ship Preferences","content":"\u003cp>Het Ship Preferences\u003c/p>\u003cp>I'm personally only into female-penetration/male-receiving dynamics (where the woman penetrates the man using her fingers or toys), and I don't enjoy male-penetration/female-receiving dynamics. Female-led dynamics that still involve male penetration of the woman are also not my thing, so please take note.\u003c/p>\u003cp>This preference applies not only to fictional pairings, but also to my personal boundaries regarding intimacy in real life. It's simply a personal preference and choice, and I don't intend to judge anyone else's relationships or lifestyle. We can all respect each other's preferences and boundaries.\u003c/p>\u003cp>关于异性 CP 的偏好\u003c/p>\u003cp>我个人仅接受女方插入、男方接受插入的关系（女方使用手指或道具进行插入），不接受男方插入、女方接受插入的关系。单纯由女性主导、但实际仍为男入女的关系也不在我的喜好范围内，请注意避雷。\u003c/p>\u003cp>这一偏好不仅适用于虚构作品，也是我个人在现实亲密关系中的选择与界限。纯属个人偏好与选择，并无意评判他人的关系模式或生活方式。彼此尊重不同的喜好即可。\u003c/p>","cardStyle":"default","sticker":"none","imageFillMode":"cover","layout":{"width":100,"height":"auto"},"writingMode":"horizontal-tb","textAlign":"","icon":"mdi:warning"},{"id":"relationship_8stl687ju","type":"relationship","isVisible":true,"title":"If any het ships appear in my artwork,please assume they depict the follwing relationships:","bgColor":null,"textColor":"#000000","opacity":null,"radius":32,"nodeSize":100,"nameScale":1.7,"labelScale":0.9,"nodes":[{"id":"n1","name":"male","color":"#ff3b30","avatar":"assets/media/1hmh4o.jpg","offsetX":28,"offsetY":34,"size":120},{"id":"n2","name":"female","color":"#007aff","avatar":"assets/media/5zx526.jpg","offsetX":-27.2,"offsetY":-29.4,"size":120}],"edges":[{"from":"n2","to":"n1","label":"\nmale receiver","color":"#ff0e00","style":"solid","curveX":0,"curveY":0,"curvature":0,"reverseLabel":"female penetrator","arrowType":"one-way","strength":4}],"layout":{"width":100,"height":"auto"},"titleTextAlign":"","layoutType":"free","hasAlpha":false,"scrollEnabled":false,"bgMode":"solid","_activeSections":["relationship.camp"],"camps":[]}],"stickers":[],"pageStyles":{"pageBgMode":"solid","pageBgDayNight":"day","pageBgSolidColor":"#f0f2f5","pageBgNightSolidColor":"#121417","pageBgNightGradientStart":"#1a1d24","pageBgNightGradientEnd":"#0d0f14","pageBgImageDataUrl":null,"pageBgRepeat":"no-repeat","pageBgSize":"cover","pageBgImageAttribution":null,"pageBgGradientStart":"#f0f2f5","pageBgGradientEnd":"#e6e9ed","pageBgGradientAngle":135,"pageBgGradient":null,"pageOverlayColor":"#000000","pageOverlayOpacity":0,"pageBgPattern":"","pageBgPatternColor":"#000000","pageBgPatternOpacity":0.1,"pageBgPatternDensity":30,"pageBgPatternFadeMode":"off","pageBgPatternFadeAngle":0,"pageBgPatternFadeStrength":30,"pageStageBgMode":"auto","pageStageBgSolidColor":"#ffffff","pageStageBgImageDataUrl":null,"pageStageBgRepeat":"no-repeat","pageStageBgSize":"cover","pageStageBgImageAttribution":null,"pageStageBgGradientStart":"#f0f2f5","pageStageBgGradientEnd":"#e6e9ed","pageStageBgGradientAngle":135,"pageStageBgGradient":null,"pageStageBgPattern":"","pageStageBgPatternColor":"#000000","pageStageBgPatternOpacity":0.1,"pageStageBgPatternDensity":24,"pageStageBgPatternFadeMode":"off","pageStageBgPatternFadeAngle":0,"pageStageBgPatternFadeStrength":30,"headerBgMode":"solid","headerBorderRadius":16,"headerBgColor":"#ffffff","headerTextColor":"#1a1a1a","headerOpacity":1,"headerBgGradientStart":"#ffffff","headerBgGradientEnd":"#f7f7f7","headerBgGradientAngle":135,"containerShape":"default","polaroidText":"Untitled Moment","polaroidRotation":-1.5,"layoutMode":"standard","allowOverlap":true,"snapToGrid":true,"masonryEnabled":true,"previewGap":24,"glassEnabled":false,"glassBlur":14,"glassColor":"#ffffff","glassOpacity":0.15,"introEnabled":false,"introMode":"bottom","introStagger":80,"introDuration":600,"introEasing":"cubic-bezier(0.22, 1, 0.36, 1)","motionCameraEnabled":false,"motionCameraPreset":"spotlight","motionCameraStart":"afterIntro","motionCameraEasing":"linear","motionCameraShots":[],"motionCameraCardZoom":{},"motionCameraEndPullback":true,"motionSpotlightEnabled":true,"motionSpotlightDim":0.4,"motionSpotlightMode":"fade","globalSectionState":{}},"globalTheme":{"primary":"#007AFF","accent":"#007AFF","background":"#FFFFFF","text":"#1a1a1a"},"globalBorderSettings":{"style":"solid","width":1,"color":"#e0e0e0","shadowOffset":4,"shadowColor":"#000000","borderEnabled":true,"applyTo":{"profile":false,"card":false,"image":false,"button":false,"music":false,"lyrics":false,"timeline":false,"timeline-pro":false,"showcase":false,"rpg":false,"progress":false,"social":false,"grid":false,"collage":false,"todo":false,"calendar":false,"qa":false,"achievement":false,"letter":false,"marquee":false,"ranking":false,"dialogue":false,"qr-code":false,"relationship":false,"checklist":false,"timer":false,"chart":false,"receipt":false,"crossword":false,"video":false,"subpage":false,"dual-profile":false,"timetable":false},"globalShadowSettings":{"color":"#000000","opacity":0.08,"offsetX":0,"offsetY":6,"blur":14,"applyTo":{"profile":true,"card":true,"image":true,"button":true,"music":true,"lyrics":true,"timeline":true,"timeline-pro":true,"showcase":true,"rpg":true,"progress":true,"social":true,"grid":true,"collage":true,"todo":true,"calendar":true,"qa":true,"achievement":true,"letter":true,"marquee":true,"ranking":true,"dialogue":true,"qr-code":true,"relationship":true,"checklist":true,"timer":true,"chart":true,"receipt":true,"crossword":true,"video":true,"subpage":true,"dual-profile":true,"timetable":true}}},"groupConfigs":{},"globalComponentStyles":{"bgMode":"solid","bgColor":"#ffffff","textColor":"#1a1a1a","opacity":1,"bgGradientStart":"#ffffff","bgGradientEnd":"#f5f5f5","bgGradientAngle":135,"bgGradient":null,"bgGradientMode":"uniform","radius":12,"textAlign":"left","titleTextAlign":"","lineHeight":"1.5","letterSpacing":0,"padding":15,"glassEnabled":false,"glassBlur":14,"glassColor":"#ffffff","glassOpacity":0.1,"fontFamily":"","titleFontFamily":"","titleFontBold":true,"titleFontItalic":false,"titleColor":null,"titleFontSize":"1.1em","contentFontSize":"0.95em","textStrokeWidth":0,"textStrokeColor":"#000000","verticalAlign":"center","textOffsetY":0,"bgPattern":"","bgPatternColor":"#000000","bgPatternOpacity":0.1,"bgPatternDensity":30,"bgPatternFadeMode":"off","bgPatternFadeAngle":0,"bgPatternFadeStrength":30},"customIcons":[],"personalInfo":{},"exportSettings":{"lockAspectRatio":true,"customWidth":1200,"customHeight":750,"iosMode":false,"quality":"hd","roundedCorners":true,"cornerRadius":25,"watermark":true,"watermarkTitle":"","watermarkSuffix":"","splitByCutLine":false,"iosCompat":false,"experimentalMode":false,"syncBackup":false,"magicArchive":false,"textWidthCompensationEnabled":false,"textWidthCompensation":0,"wrapLockEnabled":false,"cjkFontFixEnabled":false,"advancedExport":{"enabled":false,"fontKerning":"none","textRendering":"auto","wordBreak":"break-word","displayMode":"flow-root","fontFeatureSettings":"\"kern\" 0, \"calt\" 0, \"liga\" 0","timeout":30000,"customCSS":"/* 解决导出文字比预览更宽的问题 */\n#export-clone-container .preview-card-content {\n    letter-spacing: -0.01em !important;\n    word-spacing: -0.02em !important;\n}\n#export-clone-container .preview-card-title,\n#export-clone-container .preview-button span {\n    letter-spacing: -0.01em !important;\n}\n/* 歌词、名片ID等文本元素同样需要宽度补偿，否则导出时提前换行 */\n#export-clone-container .lyrics-line,\n#export-clone-container .lyrics-scroll-inner,\n#export-clone-container #preview-custom-id,\n#export-clone-container .music-title,\n#export-clone-container .music-artist,\n#export-clone-container .music-time-labels,\n#export-clone-container .profile-extra-item,\n#export-clone-container .letter-body,\n#export-clone-container .dialogue-text,\n#export-clone-container .qa-content,\n#export-clone-container .dual-name,\n#export-clone-container .dual-subtitle,\n#export-clone-container .dual-bio-content {\n    letter-spacing: -0.01em !important;\n    word-spacing: -0.02em !important;\n}"}},"systemSettings":{"editMode":2,"advancedMode":true,"scene":"fandom","exportFilePrefix":"Blokko","canvasMode":"mobile","canvasWidth":600,"canvasBentoCols":24,"canvasStandardCols":12,"htmlModeEnabled":true,"siteModeEnabled":false,"siteNavConfig":{"enabled":true,"logo":"","title":"","logoHeight":28,"bg":"","textColor":"","accent":"","height":0,"sticky":true,"align":"center","logoText":true},"mobileAdaptiveEnabled":false,"siteFooter":{"enabled":true,"copyright":"© 2026 My Site. All rights reserved.","icp":"","links":[]},"busuanzi":{"enabled":true,"showIcon":true,"icon":"👁","fontSize":12,"color":"","align":"center","separator":"｜","items":{"sitePv":{"enabled":true,"prefix":"本站总访问量","suffix":"次"},"siteUv":{"enabled":true,"prefix":"本站访客数","suffix":"人"},"pagePv":{"enabled":true,"prefix":"本页阅读量","suffix":"次"}}},"workerBaseUrl":"https://api.blokko.top","inspectorOpacity":1,"lowPerformanceMode":false,"mobileLandscapePCMode":false,"uiDisplayMode":"auto","imageUploadQuality":0.8,"uploadTimeout":8000,"imageCompressionEnabled":true,"imageCompressionQuality":0.9,"imageCompressionScaleEnabled":true,"imageCompressionMaxWidth":2560,"imageCompressionSizeThreshold":1.5,"alwaysShowGrid":false,"useNativeColorPicker":false,"useNativeUploader":true,"autoCleanupRecycleBin":false,"recycleRetentionDays":15,"recycleBinMaxPages":15,"forceVirtualResolution":true,"editorLayoutMode":"classic","workspaceThumbnailsEnabled":false,"cloudSyncEnabled":true,"htmlTitle":"about this account"},"currentPath":[]};
+  window.__BLOKKO_FONTS__ = [];
+</script>
+<script src="./viewer.js"></script>
+
+<script>
+(function () {
+  function loadCounter() {
+    var old = document.getElementById('blokko-busuanzi-script');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var s = document.createElement('script');
+    s.id = 'blokko-busuanzi-script';
+    s.async = true;
+    s.src = 'https://busuanzi.ibruce.info/busuanzi/2.3/busuanzi.pure.mini.js';
+    (document.head || document.body).appendChild(s);
+  }
+  function reveal() {
+    var wrap = document.getElementById('blokko-busuanzi');
+    if (!wrap) return true;
+    var values = wrap.querySelectorAll('[id^="busuanzi_value_"]');
+    for (var i = 0; i < values.length; i++) {
+      if (String(values[i].textContent || '').trim()) { wrap.style.display = 'block'; return true; }
+    }
+    return false;
+  }
+  // 取数有网络往返：轮询等值落地再显示，最多约 10s；超时保持隐藏（离线/取数失败时不漏空壳文案）
+  var tries = 0;
+  var timer = setInterval(function () {
+    if (reveal() || ++tries > 40) clearInterval(timer);
+  }, 250);
+  loadCounter();
+  // 站内跳转为 SPA 原地换层（不刷新页面），不蒜子按 Referer 一次性取数，
+  // 跳转后需重新拉取脚本，让「本页阅读量」按新 URL 重新计数。
+  (function () {
+    var rawPush = history.pushState;
+    if (typeof rawPush === 'function') {
+      history.pushState = function () {
+        var ret = rawPush.apply(this, arguments);
+        try { loadCounter(); } catch (e) {}
+        return ret;
+      };
+    }
+    window.addEventListener('popstate', function () { try { loadCounter(); } catch (e) {} });
+  })();
+})();
+</script>
+</body>
+</html>
